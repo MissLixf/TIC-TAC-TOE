@@ -1,8 +1,8 @@
 <!--
   Project Title: Tic-Tac-Toe
   File: game.component.html
-  Description: Declarative template for the game interface. Leverages Angular's 
-               modern block control flow (@if, @for) to orchestrate the loading 
+  Description: Declarative template for the game interface. Leverages Angular's
+               modern block control flow (@if, @for) to orchestrate the loading
                sequence, interactive board, and share results overlay.
 
   Authors:
@@ -60,14 +60,24 @@
   @if (freshPage()) {
   <div class="landing-center-wrap">
     <h2>Let's Play Tic-Tac-Toe</h2>
-    <div class="button-group">
-      <button outline (click)="newGame()">Start New Game</button>
+    <p class="difficulty-hint">Choose your difficulty</p>
+    <div class="difficulty-group" role="group" aria-label="Difficulty">
+      @for (level of difficulties; track level.key) {
+      <button class="difficulty-btn" [class.is-active]="difficulty() === level.key"
+        [attr.aria-pressed]="difficulty() === level.key" (click)="selectDifficulty(level.key)">
+        <span class="difficulty-label">{{ level.label }}</span>
+        <span class="difficulty-meta">{{ level.size }}×{{ level.size }} · {{ level.winLength }} in a row</span>
+      </button>
+      }
     </div>
   </div>
   }
 
   @if (!freshPage()) {
   <h1 class="game-logo-title">TIC-TAC-TOE</h1>
+  <div class="difficulty-chip">
+    {{ config().label }} · {{ boardSize() }}×{{ boardSize() }} · {{ winLength() }} in a row
+  </div>
   }
 
   @if (!winner() && !isDraw() && !freshPage()) {
@@ -83,6 +93,7 @@
   <div class="button-group">
     <button outline (click)="newGame()">Start New Game</button>
     <button class="share-btn" (click)="toggleShareCard()">Share Results</button>
+    <button class="difficulty-change-btn" (click)="changeDifficulty()">Change Difficulty</button>
   </div>
   }
   <!-- Share Card Overlay -->
@@ -98,8 +109,8 @@
       }
       <div class="card-msg">{{ winner() ? 'Unbeatable Match!' : 'Perfect Symmetry!' }}</div>
       <!-- Mini Board Snapshot -->
-      <div class="board-snapshot">
-        @for (val of squares(); track val; let i = $index) {
+      <div class="board-snapshot" [attr.data-difficulty]="difficulty()">
+        @for (val of squares(); track $index; let i = $index) {
         <app-board [value]="val" [isWinning]="winningIndices().includes(i)" [isSnapshot]="true"></app-board>
         }
       </div>
@@ -129,8 +140,8 @@
   </div>
   }
   @if (!freshPage() && (!winner() || !isDraw() || gameConcluding())) {
-  <main>
-    @for (val of squares(); track val; let i = $index) {
+  <main [attr.data-difficulty]="difficulty()">
+    @for (val of squares(); track $index; let i = $index) {
     <app-board [value]="val" (click)="makeMove(i)" [class.victory-flip]="winningIndices().includes(i)"
       [class.draw-shake]="isDraw() && gameConcluding()"></app-board>
     }

@@ -42,5 +42,7 @@
 
 body {
     background: #0f172a;
-    overflow: hidden;
+    /* Larger (5x5 / 8x8) boards need vertical scrolling on short viewports. */
+    overflow-x: hidden;
+    overflow-y: auto;
 }
