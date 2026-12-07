@@ -2,7 +2,7 @@
  * Project Title: Tic-Tac-Toe
  * File: game.component.ts
  * Description: Core game engine and state controller. Manages reactivity via Angular Signals,
- *              handles turn-based logic, evaluates win conditions, and orchestrates 
+ *              handles turn-based logic, evaluates win conditions, and orchestrates
  *              tactile post-game sequences.
  *
  * Authors:
@@ -32,6 +32,9 @@ import html2canvas from 'html2canvas';
 import { DecimalPipe } from '@angular/common';
 import { BoardComponent } from '../board/board.component';
 import { SoundService } from '../sound.service';
+import {
+  Cell, DIFFICULTIES, DifficultyKey, createBoard, findDifficulty, findWinningLine
+} from './game-logic';
 
 @Component({
   selector: 'app-game',
@@ -42,10 +45,21 @@ import { SoundService } from '../sound.service';
 /**
  * @class GameComponent
  * @description State-driven component leveraging Angular's fine-grained reactivity.
- * Implements a 3x3 grid logic with automatic resolution for victory/draw states.
+ * Implements selectable 3x3 / 5x5 / 8x8 boards with per-difficulty win conditions
+ * and automatic resolution for victory/draw states.
  */
 export class GameComponent implements OnInit {
-  squares = signal<('X' | 'O' | undefined)[]>(Array(9).fill(undefined));
+  readonly difficulties = DIFFICULTIES;
+  difficulty = signal<DifficultyKey>('easy');
+  config = computed(() => findDifficulty(this.difficulty()));
+  /** @description Board edge length derived from the selected difficulty (3 / 5 / 8). */
+  boardSize = computed(() => this.config().size);
+  /** @description Consecutive marks required to win (3 / 4 / 6). */
+  winLength = computed(() => this.config().winLength);
+  /** @description Total cells on the current board; used for the draw condition. */
+  totalCells = computed(() => this.boardSize() ** 2);
+
+  squares = signal<Cell[]>(createBoard(DIFFICULTIES[0].size));
   xIsNext = signal<boolean>(true);
   winner = signal<'X' | 'O' | null>(null);
   counter = signal<number>(0);
@@ -95,9 +109,52 @@ export class GameComponent implements OnInit {
     this.showCard.update(s => !s);
   }
 
+  /**
+   * @method selectDifficulty
+   * @description Picks a difficulty and immediately opens a fresh match on that
+   * board. Clicking the already selected tier still starts a game from the
+   * landing screen, so every card behaves the same way.
+   * @param key - The chosen difficulty tier.
+   */
+  selectDifficulty(key: DifficultyKey) {
+    this.soundService.playClick();
+    this.difficulty.set(key);
+    this.startNewGame();
+  }
+
+  /** @description Returns to the difficulty chooser and clears the board. */
+  changeDifficulty() {
+    this.soundService.playClick();
+    this.resetBoard();
+    this.freshPage.set(true);
+  }
+
+  /** @description Restarts the match keeping the currently selected difficulty. */
+  newGame() {
+    this.soundService.playClick();
+    this.startNewGame();
+  }
+
+  private startNewGame() {
+    this.resetBoard();
+    this.freshPage.set(false);
+  }
+
+  /** @description Clears every transient round state and rebuilds the grid. */
+  private resetBoard() {
+    this.squares.set(createBoard(this.boardSize()));
+    this.xIsNext.set(true);
+    this.winner.set(null);
+    this.isDraw.set(false);
+    this.counter.set(0);
+    this.showCard.set(false);
+    this.winningIndices.set([]);
+    this.gameConcluding.set(false);
+  }
+
   async copyResult() {
     const resText = this.winner() ? 'Player ' + this.winner() + ' Won!' : 'It was a Draw!';
-    const text = `🎮 Tic-Tac-Toe\n\n🏆 Result: ${resText} \n🔥 Unbeatable Match!\n\n🔴 Play Live: https://amey-thakur.github.io/TIC-TAC-TOE/\n\nCreated by Amey Thakur & Mega Satish`;
+    const text = `🎮 Tic-Tac-Toe (${this.config().label} · ${this.boardSize()}×${this.boardSize()})\n\n🏆 Result: ${resText} \n🔥 Unbeatable Match!\n\n🔴 Play Live: https://amey-thakur.github.io/TIC-TAC-TOE/\n\nCreated by Amey Thakur & Mega Satish`;
     try {
       this.soundService.playClick();
       await navigator.clipboard.writeText(text);
@@ -111,7 +168,7 @@ export class GameComponent implements OnInit {
     const resText = this.winner() ? 'Player ' + this.winner() + ' Won!' : 'It was a Draw!';
     const data = {
       title: 'Tic-Tac-Toe Result',
-      text: `🎮 Tic-Tac-Toe\n\n🏆 Result: ${resText} \n🔥 Unbeatable Match!\n\nCreated by Amey Thakur & Mega Satish`,
+      text: `🎮 Tic-Tac-Toe (${this.config().label} · ${this.boardSize()}×${this.boardSize()})\n\n🏆 Result: ${resText} \n🔥 Unbeatable Match!\n\nCreated by Amey Thakur & Mega Satish`,
       url: 'https://amey-thakur.github.io/TIC-TAC-TOE/'
     };
 
@@ -156,12 +213,13 @@ export class GameComponent implements OnInit {
 
   /**
    * @method makeMove
-   * @description Central event handler for user interaction. 
+   * @description Central event handler for user interaction.
    * Orchestrates move validation, state updates, sound triggers, and game resolution status.
-   * @param idx - The index of the square being targeted (0-8).
+   * @param idx - The index of the square being targeted (0 to totalCells - 1).
    */
   makeMove(idx: number) {
     if (this.winner() || this.isDraw() || this.gameConcluding()) return;
+    if (idx < 0 || idx >= this.totalCells()) return;
     if (!this.squares()[idx]) {
       const currentPlayer = this.player();
       this.squares.update(s => {
@@ -183,7 +241,7 @@ export class GameComponent implements OnInit {
     const win = this.calculateWinner();
     this.winner.set(win);
 
-    if (win || this.counter() == 9) {
+    if (win || this.counter() === this.totalCells()) {
       this.gameConcluding.set(true); // Trigger animations
 
       if (win) {
@@ -202,37 +260,15 @@ export class GameComponent implements OnInit {
 
   /**
    * @method calculateWinner
-   * @description Implementation of the core win-condition evaluation strategy.
-   * Iterates through pre-defined combinatorial victory paths to determine match resolution.
+   * @description Delegates to the pure rules engine, which scans horizontal,
+   * vertical and both diagonal axes for a run of `winLength` marks. Works for
+   * every supported board size.
    * @returns The winning symbol ('X' or 'O') or null if no winner exists.
    */
-  calculateWinner() {
-    const lines = [
-      [0, 1, 2], [3, 4, 5], [6, 7, 8],
-      [0, 3, 6], [1, 4, 7], [2, 5, 8],
-      [0, 4, 8], [2, 4, 6]
-    ]
-
-    for (let i = 0; i < lines.length; i++) {
-      const [a, b, c] = lines[i];
-      const squares = this.squares();
-      if (squares[a] && squares[a] === squares[b] && squares[a] === squares[c]) {
-        this.winningIndices.set([a, b, c]);
-        return squares[a];
-      }
-    }
-    return null
-  }
-
-  newGame() {
-    this.soundService.playClick();
-    this.squares.set(Array(9).fill(undefined));
-    this.winner.set(null);
-    this.isDraw.set(false);
-    this.counter.set(0);
-    this.freshPage.set(false);
-    this.showCard.set(false);
-    this.winningIndices.set([]);
-    this.gameConcluding.set(false);
+  calculateWinner(): 'X' | 'O' | null {
+    const squares = this.squares();
+    const line = findWinningLine(squares, this.boardSize(), this.winLength());
+    this.winningIndices.set(line ?? []);
+    return line ? (squares[line[0]] ?? null) : null;
   }
 }

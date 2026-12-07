@@ -2,11 +2,13 @@
     width: 100%;
     height: 100%;
     font-family: 'Play', sans-serif;
-    font-size: 60px;
+    /* Driven by the difficulty selected in GameComponent (CSS custom properties
+       inherit across component boundaries). */
+    font-size: var(--mark-size, 60px);
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(5px);
     border: 1px solid rgba(255, 255, 255, 0.9);
-    border-radius: 15px;
+    border-radius: var(--cell-radius, 15px);
     color: white;
     cursor: pointer;
     transition: all 0.3s ease;
